@@ -96,6 +96,42 @@ const resolveExecutablePath = (operatingSystemPlatform, processId, commandLine) 
 	return extractExecutablePath(commandLine);
 };
 
+const stripCommandPrefix = (commandLine, commandPrefix) => {
+	if (!commandPrefix || !commandLine.startsWith(commandPrefix)) {
+		return;
+	}
+
+	const remainingCommandLine = commandLine.slice(commandPrefix.length).trimStart();
+	return remainingCommandLine || '';
+};
+
+const parseArguments = ({commandLine, executablePath, commandName}) => {
+	if (!commandLine) {
+		return '';
+	}
+
+	if (executablePath) {
+		const strippedExecutablePath = stripCommandPrefix(commandLine, executablePath);
+		if (strippedExecutablePath !== undefined) {
+			return strippedExecutablePath;
+		}
+
+		const quotedExecutablePath = `"${executablePath}"`;
+		const strippedQuotedExecutablePath = stripCommandPrefix(commandLine, quotedExecutablePath);
+		if (strippedQuotedExecutablePath !== undefined) {
+			return strippedQuotedExecutablePath;
+		}
+	}
+
+	const strippedCommandName = stripCommandPrefix(commandLine, commandName);
+	if (strippedCommandName !== undefined) {
+		return strippedCommandName;
+	}
+
+	const firstSpaceIndex = commandLine.indexOf(' ');
+	return firstSpaceIndex === -1 ? '' : commandLine.slice(firstSpaceIndex + 1).trimStart();
+};
+
 // Parse and validate numeric field with fallback
 const parseNumericField = (fieldValue, parserFunction = Number.parseInt, defaultValue = 0) => {
 	if (!fieldValue) {
@@ -127,6 +163,11 @@ const parseProcessFields = ({processId, parentProcessId, userId, cpuUsage, memor
 
 	// Resolve executable path from command line
 	const resolvedExecutablePath = resolveExecutablePath(process.platform, parsedProcessId, command);
+	const parsedArguments = parseArguments({
+		commandLine: command || '',
+		executablePath: resolvedExecutablePath,
+		commandName,
+	});
 
 	// Derive process name: prefer basename of path, fallback to command name
 	const derivedProcessName = resolvedExecutablePath ? path.basename(resolvedExecutablePath) : (commandName || '');
@@ -139,6 +180,7 @@ const parseProcessFields = ({processId, parentProcessId, userId, cpuUsage, memor
 		memory: parsedMemoryUsagePercentage,
 		name: derivedProcessName,
 		path: resolvedExecutablePath,
+		args: parsedArguments,
 		startTime: makeStartTime(startTimeString),
 		cmd: command || '',
 	};
